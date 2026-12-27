@@ -57,9 +57,9 @@
   const modePic = m => pic('0 0 120 98', m === 'gym' ? '<path d="M4 49H116" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><rect x="20" y="16" width="13" height="66" rx="3" fill="currentColor"/><rect x="87" y="16" width="13" height="66" rx="3" fill="currentColor"/><rect x="36" y="28" width="9" height="42" rx="3" fill="currentColor" opacity=".55"/><rect x="75" y="28" width="9" height="42" rx="3" fill="currentColor" opacity=".55"/>' : m === 'bw' ? figure('dip') : figure('pullup', true));
 
   /* ---------- storage: phone first, then the private database ---------- */
-  const LS = 'lekeshel.v1', blank = () => ({ v: 1, u: 0, bm: [], phase: 'auto', cfg: {}, swap: {}, dipFloor: true, spotter: false, bagMax: 20, mins: 60, sound: true, lock: true, fast: false, noLegs: false, painOk: {}, seen: false });
+  const LS = 'lekeshel.v1', blank = () => ({ v: 1, u: 0, bm: [], phase: 'auto', cfg: {}, swap: {}, dipFloor: true, spotter: false, bagMax: 20, mins: 60, sound: true, lock: !window.SOLO, fast: false, noLegs: false, painOk: {}, seen: false });
   let store = { prof: blank(), ses: {}, dirty: [], touch: {}, act: null }, had = false;
-  try { const x = JSON.parse(localStorage.getItem(LS)); if (x?.prof) { store = { ...store, ...x, prof: { ...blank(), ...x.prof } }; had = true; } } catch { /* first visit or blocked storage */ }
+  try { const x = JSON.parse(localStorage.getItem(LS)); if (x?.prof) { store = { ...store, ...x, prof: { ...blank(), ...x.prof } }; had = true; if (window.SOLO && !store.screenOn) store.prof.lock = false; } store.screenOn = 1; } catch { /* first visit or blocked storage */ }
   const keep = () => { try { localStorage.setItem(LS, JSON.stringify(store)); } catch { if (SOLO) { sync = 'failed'; setSync('failed'); toast('השמירה בטלפון נכשלה. כדאי להוריד גיבוי מההגדרות.'); } /* inside Claude the database still has it */ } };
   const N = (v, a, b, d) => { v = +v; return Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
   const clean = s => {
@@ -123,7 +123,7 @@
 
   /* ---------- sound, screen, clock ---------- */
   let ac = null, wl = null;
-  const unlock = () => { try { ac ??= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch { /* no sound here */ } };
+  const unlock = () => { try { if (!bg.end && navigator.audioSession) navigator.audioSession.type = prof().lock ? 'playback' : 'transient'; ac ??= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch { /* no sound here */ } };
   const tone = (f, at, len, v = .5) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .012); g.gain.setValueAtTime(v, t + len - .03); g.gain.linearRampToValueAtTime(0, t + len); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len); };
   /* A locked phone stops page timers, but it keeps playing an audio file. So each rest is one: silence as long as the rest, with the ring at its end.
      It also puts the remaining time and the next set on the lock screen. Other apps' music stops while it plays. */
@@ -306,7 +306,7 @@
     unlock(); const id = 'test'; store.ses[id] = { id, start: now(), end: null, mode: 'gym', kind: 'normal', bm: 89, items: [{ ...Core.prescribe(Core.fresh(), prof(), 'bench', { ...Core.context(Core.fresh(), prof(), now()), slot: 'A2', mode: 'gym', kind: 'normal' }), sets_: 1, sets: [], first: false, ask: false, load: 60, target: 8 }] };
     testing = { on: 1 }; store.act = { id, i: 0, ph: 'rest', end: now() + 20000, sec: 20, to: 'set', kind: 'w', back: 0 }; wake(true); render(); scrollTo(0, 0);
   }
-  function testDone() { testing = null; delete store.ses.test; store.act = null; keep(); wake(false); derive(); render(); sheet(h('h2', null, 'ככה זה נראה בסוף המנוחה'), h('p', null, 'שמעת צלצול? כדאי לבדוק פעם אחת גם נעול: לוחצים על "לבדוק שוב", נועלים מיד את הטלפון ומחכים 20 שניות.'), h('p', { style: 'margin-top:8px' }, SOLO && navigator.wakeLock ? 'לא צלצל כשהיה נעול? אז לא נועלים אותו בזמן אימון. המסך נשאר דולק לבד.' : 'לא צלצל כשהיה נעול? אז צריך להשאיר את המסך דולק: בהגדרות הטלפון, באזור המסך והבהירות, קובעים נעילה אוטומטית אחרי 5 דקות.'), toggleRow('לצלצל גם כשהטלפון נעול (עוצר מוזיקה)', () => prof().lock, v => setProf({ lock: v })), h('button.btn.k', { type: 'button', onclick: () => { close(); testTimer(); } }, 'לבדוק שוב'), h('button.btn.p', { type: 'button', onclick: close }, 'סגירה')); }
+  function testDone() { testing = null; delete store.ses.test; store.act = null; keep(); wake(false); derive(); render(); sheet(h('h2', null, 'ככה זה נראה בסוף המנוחה'), h('p', null, !prof().lock ? 'שמעת צלצול? אם לא, הטלפון כנראה על שקט. מוזיקה מאפליקציה אחרת אמורה להמשיך לנגן ברקע, והמסך נשאר דולק עד סוף האימון.' : 'שמעת צלצול? כדאי לבדוק פעם אחת גם נעול: לוחצים על "לבדוק שוב", נועלים מיד את הטלפון ומחכים 20 שניות.'), prof().lock && h('p', { style: 'margin-top:8px' }, SOLO && navigator.wakeLock ? 'לא צלצל כשהיה נעול? אז לא נועלים אותו בזמן אימון. המסך נשאר דולק לבד.' : 'לא צלצל כשהיה נעול? אז צריך להשאיר את המסך דולק: בהגדרות הטלפון, באזור המסך והבהירות, קובעים נעילה אוטומטית אחרי 5 דקות.'), toggleRow('לצלצל גם כשהטלפון נעול (עוצר מוזיקה)', () => prof().lock, v => setProf({ lock: v })), h('button.btn.k', { type: 'button', onclick: () => { close(); testTimer(); } }, 'לבדוק שוב'), h('button.btn.p', { type: 'button', onclick: close }, 'סגירה')); }
   const toggleRow = (l, get, set) => { const b = h('button.sw', { type: 'button', role: 'switch', 'aria-checked': String(!!get()), onclick: () => { set(!get()); b.setAttribute('aria-checked', String(!!get())); } }, h('b', null, l), h('i')); return b; };
 
   function editSet(s, it, idx, after) {
